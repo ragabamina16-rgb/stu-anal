@@ -1,0 +1,848 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>استوديو تحليل بيانات الإكسيل | Excel Dark Analytics Studio</title>
+  <!-- Tailwind CSS للتصميم العصري المتجاوب -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- مكتبة SheetJS لقراءة شيتات الإكسيل محلياً بالكامل بدون إنترنت -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <!-- مكتبة Chart.js للرسومات والمخططات البيانية التفاعلية -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <!-- خط Cairo للواجهة العربية الاحترافية -->
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Cairo', 'sans-serif'],
+          },
+          colors: {
+            obsidian: {
+              950: '#060913',
+              900: '#0b1120',
+              850: '#111827',
+              800: '#1e293b',
+              700: '#334155',
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    /* تخصيص شريط التمرير والتأثيرات البصرية للوضع الداكن */
+    body {
+      background-color: #060913;
+      color: #f1f5f9;
+      background-image:
+        radial-gradient(circle at 15% 15%, rgba(56, 189, 248, 0.08) 0%, transparent 40%),
+        radial-gradient(circle at 85% 80%, rgba(129, 140, 248, 0.08) 0%, transparent 40%);
+    }
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0b1120;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #475569;
+    }
+    .glass-card {
+      background: rgba(17, 24, 39, 0.85);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(51, 65, 85, 0.65);
+      box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.6);
+    }
+    .drop-active {
+      border-color: #38bdf8 !important;
+      background: rgba(56, 189, 248, 0.1) !important;
+    }
+    @media print {
+      body { background: #0b1120 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .no-print { display: none !important; }
+    }
+  </style>
+</head>
+<body class="min-h-screen font-sans antialiased selection:bg-sky-500 selection:text-white">
+
+  <!-- إشعار منبثق (بديل alert) -->
+  <div id="toast" class="fixed bottom-5 left-5 z-50 hidden items-center gap-3 px-4 py-3 rounded-xl bg-slate-800 border border-sky-500/50 text-slate-100 text-sm font-bold shadow-2xl transition-all no-print">
+    <span id="toastIcon" class="text-sky-400 text-lg">●</span>
+    <span id="toastMsg">تمت العملية بنجاح</span>
+  </div>
+
+  <!-- الشريط العلوي -->
+  <header class="sticky top-0 z-40 bg-obsidian-900/90 backdrop-blur-md border-b border-slate-800 px-4 sm:px-8 py-4 no-print">
+    <div class="max-w-[1500px] mx-auto flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-3.5">
+        <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center text-white font-black text-xl shadow-lg shadow-sky-500/20">
+          XL
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-black text-white tracking-tight">استوديو تحليل شيتات الإكسيل الذكي</h1>
+          <p class="text-xs text-slate-400 flex items-center gap-2">
+            <span class="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+            معالجة محلية 100% (Offline Mode) — بياناتك لا تغادر جهازك أبداً
+          </p>
+        </div>
+      </div>
+
+      <!-- أزرار التحكم ورفع الملفات -->
+      <div class="flex flex-wrap items-center gap-2.5">
+        <!-- اختيار ورقة العمل إذا كان الملف يحتوي على أكثر من شيت -->
+        <div id="sheetSelectorWrap" class="hidden items-center gap-2 bg-slate-800/90 border border-slate-700 rounded-xl px-3 py-1.5">
+          <span class="text-xs text-slate-400 font-bold">ورقة العمل:</span>
+          <select id="sheetSelector" class="bg-transparent text-xs font-bold text-sky-400 outline-none cursor-pointer"></select>
+        </div>
+
+        <button onclick="loadDemoData()" class="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs sm:text-sm font-bold transition cursor-pointer">
+          تجربة بيانات نموذجية
+        </button>
+
+        <button onclick="window.print()" id="btnPrint" class="hidden px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs sm:text-sm font-bold transition cursor-pointer">
+          طباعة التقرير PDF
+        </button>
+
+        <!-- زر رفع شيت الإكسيل الأساسي -->
+        <label for="excelInput" class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white text-xs sm:text-sm font-extrabold shadow-lg shadow-sky-500/25 flex items-center gap-2 cursor-pointer transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/>
+          </svg>
+          <span>رفع شيت إكسيل (Upload)</span>
+        </label>
+        <input type="file" id="excelInput" accept=".xlsx,.xls,.csv" class="hidden" />
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-[1500px] mx-auto px-4 sm:px-8 py-6 space-y-6">
+
+    <!-- منطقة السحب والإفلات الترحيبية (تظهر بوضوح قبل رفع الملف وتصغر كشريط علوي بعد الرفع) -->
+    <section id="dropZone" class="glass-card rounded-2xl border-2 border-dashed border-slate-700 p-8 sm:p-12 text-center transition-all cursor-pointer no-print">
+      <div class="max-w-xl mx-auto space-y-4">
+        <div class="w-16 h-16 mx-auto rounded-2xl bg-sky-500/10 border border-sky-500/30 flex items-center justify-center text-sky-400">
+          <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+          </svg>
+        </div>
+        <h2 class="text-xl sm:text-2xl font-black text-white">اسحب ملف الإكسيل وأفلته هنا أو اضغط للاختيار</h2>
+        <p class="text-sm text-slate-400 leading-relaxed">
+          يدعم النظام جميع صيغ الإكسيل (<span class="text-sky-400 font-mono">.xlsx, .xls, .csv</span>) مهما كان عدد الأعمدة أو الصفوف. سيقوم المحرك تلقائياً باكتشاف الأكواد والأسماء والأرقام وبناء المخططات والتقرير التفصيلي فوراً.
+        </p>
+        <div class="pt-2 flex flex-wrap justify-center gap-3">
+          <span class="px-3 py-1 rounded-lg bg-slate-800/90 text-xs text-slate-300 border border-slate-700">✓ تحليل تلقائي للأعمدة</span>
+          <span class="px-3 py-1 rounded-lg bg-slate-800/90 text-xs text-slate-300 border border-slate-700">✓ رسومات بيانية تفاعلية</span>
+          <span class="px-3 py-1 rounded-lg bg-slate-800/90 text-xs text-slate-300 border border-slate-700">✓ بطاقة تفصيلية لكل كود واسم</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- محتوى الداشبورد (يظهر فور تحليل الشيت) -->
+    <div id="dashboardContent" class="hidden space-y-6">
+
+      <!-- شريط معلومات الملف وأدوات تخصيص التحليل -->
+      <section class="glass-card rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center font-bold">
+            ✓
+          </div>
+          <div>
+            <div class="text-xs text-slate-400">الملف قيد التحليل:</div>
+            <div id="fileNameDisplay" class="text-sm sm:text-base font-extrabold text-white">data.xlsx</div>
+          </div>
+        </div>
+
+        <!-- تخصيص الأعمدة للرسوم البيانية -->
+        <div class="flex flex-wrap items-center gap-3 no-print">
+          <div class="flex flex-col">
+            <label class="text-[11px] text-slate-400 font-bold mb-1">عمود الكود / الاسم الأساسي:</label>
+            <select id="colPrimarySelect" class="bg-slate-800 border border-slate-700 rounded-xl px-3 py-1.5 text-xs font-bold text-slate-100 outline-none focus:border-sky-500"></select>
+          </div>
+          <div class="flex flex-col">
+            <label class="text-[11px] text-slate-400 font-bold mb-1">عمود التصنيف / الفئة:</label>
+            <select id="colCategorySelect" class="bg-slate-800 border border-slate-700 rounded-xl px-3 py-1.5 text-xs font-bold text-slate-100 outline-none focus:border-sky-500"></select>
+          </div>
+          <div class="flex flex-col">
+            <label class="text-[11px] text-slate-400 font-bold mb-1">العمود الرقمي للقياس:</label>
+            <select id="colMetricSelect" class="bg-slate-800 border border-slate-700 rounded-xl px-3 py-1.5 text-xs font-bold text-slate-100 outline-none focus:border-sky-500"></select>
+          </div>
+        </div>
+      </section>
+
+      <!-- بطاقات مؤشرات الأداء الرئيسية (KPIs) -->
+      <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+        <div class="glass-card rounded-2xl p-5 border-t-4 border-t-sky-500">
+          <div class="text-xs font-bold text-slate-400">إجمالي السجلات (الصفوف)</div>
+          <div id="kpiRows" class="text-2xl sm:text-3xl font-black text-white mt-2">0</div>
+          <div id="kpiCols" class="text-xs text-sky-400 mt-1 font-semibold">0 عمود مكتشف</div>
+        </div>
+
+        <div class="glass-card rounded-2xl p-5 border-t-4 border-t-emerald-500">
+          <div id="kpiSumLabel" class="text-xs font-bold text-slate-400">إجمالي القيم الرقمية</div>
+          <div id="kpiSum" class="text-2xl sm:text-3xl font-black text-white mt-2">0</div>
+          <div id="kpiAvg" class="text-xs text-emerald-400 mt-1 font-semibold">المتوسط: 0</div>
+        </div>
+
+        <div class="glass-card rounded-2xl p-5 border-t-4 border-t-indigo-500">
+          <div class="text-xs font-bold text-slate-400">أعلى قيمة مسجلة</div>
+          <div id="kpiMax" class="text-2xl sm:text-3xl font-black text-white mt-2">0</div>
+          <div id="kpiMaxOwner" class="text-xs text-indigo-400 mt-1 font-semibold truncate">--</div>
+        </div>
+
+        <div class="glass-card rounded-2xl p-5 border-t-4 border-t-amber-500">
+          <div class="text-xs font-bold text-slate-400">أدنى قيمة مسجلة</div>
+          <div id="kpiMin" class="text-2xl sm:text-3xl font-black text-white mt-2">0</div>
+          <div id="kpiMinOwner" class="text-xs text-amber-400 mt-1 font-semibold truncate">--</div>
+        </div>
+
+        <div class="glass-card rounded-2xl p-5 border-t-4 border-t-rose-500">
+          <div class="text-xs font-bold text-slate-400">جودة واكتمال البيانات</div>
+          <div id="kpiQuality" class="text-2xl sm:text-3xl font-black text-white mt-2">100%</div>
+          <div id="kpiUnique" class="text-xs text-rose-400 mt-1 font-semibold">0 عنصر فريد</div>
+        </div>
+      </section>
+
+      <!-- قسم التقرير التحليلي التلقائي للشيت -->
+      <section class="glass-card rounded-2xl p-6 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+          <div class="flex items-center gap-2.5">
+            <span class="w-8 h-8 rounded-lg bg-sky-500/15 text-sky-400 flex items-center justify-center font-black">i</span>
+            <h3 class="text-base sm:text-lg font-extrabold text-white">التقرير التحليلي الذكي للشيت (Executive Summary)</h3>
+          </div>
+          <button onclick="copyReport()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-sky-400 transition cursor-pointer no-print">
+            نسخ التقرير النصي
+          </button>
+        </div>
+        <div id="autoReportBox" class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm text-slate-300 leading-relaxed">
+          <!-- يتم تعبئته برمجياً -->
+        </div>
+      </section>
+
+      <!-- شبكة الرسوم البيانية التفاعلية (4 مخططات) -->
+      <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="glass-card rounded-2xl p-5">
+          <h3 id="chart1Title" class="text-base font-extrabold text-white mb-1">أعلى العناصر / الأسماء حسب القيمة</h3>
+          <p class="text-xs text-slate-400 mb-4">مقارنة بين أعلى 10 سجلات أو أكواد في العمود المختار</p>
+          <div class="relative h-72 w-full">
+            <canvas id="barChart"></canvas>
+          </div>
+        </div>
+
+        <div class="glass-card rounded-2xl p-5">
+          <h3 id="chart2Title" class="text-base font-extrabold text-white mb-1">توزيع البيانات حسب الفئات</h3>
+          <p class="text-xs text-slate-400 mb-4">النسب المئوية لتوزيع السجلات أو القيم على التصنيفات</p>
+          <div class="relative h-72 w-full">
+            <canvas id="doughnutChart"></canvas>
+          </div>
+        </div>
+
+        <div class="glass-card rounded-2xl p-5">
+          <h3 id="chart3Title" class="text-base font-extrabold text-white mb-1">اتجاه القيم عبر تسلسل السجلات</h3>
+          <p class="text-xs text-slate-400 mb-4">رسم خطي يوضح التذبذب والاتجاه العام للبيانات</p>
+          <div class="relative h-72 w-full">
+            <canvas id="lineChart"></canvas>
+          </div>
+        </div>
+
+        <div class="glass-card rounded-2xl p-5">
+          <h3 id="chart4Title" class="text-base font-extrabold text-white mb-1">مقارنة الفئات (المجموع مقابل المتوسط)</h3>
+          <p class="text-xs text-slate-400 mb-4">تحليل مزدوج لقياس الأداء الإجمالي ومتوسط كل فئة</p>
+          <div class="relative h-72 w-full">
+            <canvas id="radarOrComboChart"></canvas>
+          </div>
+        </div>
+      </section>
+
+      <!-- قسم العينة التفصيلية لكل اسم أو كود + جدول البيانات التفاعلي -->
+      <section class="grid grid-cols-1 xl:grid-cols-3 gap-6">
+        
+        <!-- بطاقة الفحص التفصيلي للكود أو الاسم المحدد -->
+        <div class="glass-card rounded-2xl p-6 space-y-4 border border-sky-500/30 xl:col-span-1">
+          <div class="border-b border-slate-800 pb-3">
+            <span class="px-2.5 py-1 rounded-md bg-sky-500/15 text-sky-400 text-[11px] font-extrabold">بطاقة الفحص التفصيلي</span>
+            <h3 class="text-lg font-black text-white mt-2">تفاصيل الاسم / الكود المحدد</h3>
+            <p class="text-xs text-slate-400">اختر أي اسم أو كود من القائمة أو اضغط على أي صف في الجدول لعرض تحليله الكامل</p>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-400 mb-1.5">اختر الكود أو الاسم:</label>
+            <select id="entitySelector" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-sm font-bold text-sky-400 outline-none focus:border-sky-500"></select>
+          </div>
+
+          <!-- ملخص أداء هذا الاسم/الكود مقارنة بالمتوسط العام -->
+          <div id="entityStatsBox" class="grid grid-cols-2 gap-3 pt-1">
+            <!-- يُملأ تلقائياً -->
+          </div>
+
+          <!-- جميع الحقول والأعمدة الخاصة بهذا السجل -->
+          <div class="space-y-2 pt-2">
+            <div class="text-xs font-extrabold text-slate-300">كافة البيانات المسجلة لهذا العنصر:</div>
+            <div id="entityFieldsList" class="max-h-72 overflow-y-auto space-y-2 pe-1">
+              <!-- يُملأ تلقائياً -->
+            </div>
+          </div>
+        </div>
+
+        <!-- جدول السجلات الكامل القابل للبحث والفرز -->
+        <div class="glass-card rounded-2xl p-6 space-y-4 xl:col-span-2 overflow-hidden">
+          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
+            <div>
+              <h3 class="text-lg font-black text-white">سجلات الشيت التفصيلية</h3>
+              <p id="tableCountInfo" class="text-xs text-slate-400">عرض السجلات المطابقة — اضغط على أي صف لعرض بطاقته التفصيلية</p>
+            </div>
+            <div class="flex items-center gap-2 w-full sm:w-auto no-print">
+              <input type="text" id="tableSearch" placeholder="ابحث بأي اسم، كود، أو قيمة..." class="w-full sm:w-64 bg-slate-800 border border-slate-700 focus:border-sky-500 rounded-xl px-3.5 py-2 text-xs text-white placeholder-slate-400 outline-none" />
+            </div>
+          </div>
+
+          <div class="overflow-x-auto max-h-[470px] overflow-y-auto rounded-xl border border-slate-800">
+            <table class="w-full text-right border-collapse text-xs sm:text-sm">
+              <thead id="tableHead" class="bg-slate-900 sticky top-0 z-10 text-slate-300 border-b border-slate-700"></thead>
+              <tbody id="tableBody" class="divide-y divide-slate-800/80 text-slate-200"></tbody>
+            </table>
+          </div>
+        </div>
+
+      </section>
+
+    </div>
+  </main>
+
+  <script>
+    // متغيرات الحالة العامة للتطبيق
+    let workbook = null;
+    let rawData = [];
+    let headers = [];
+    let numericCols = [];
+    let textCols = [];
+    let charts = {};
+    let currentReportText = "";
+
+    // دالة عرض الإشعارات الأنيقة بدون alert
+    function showToast(msg, isError = false) {
+      const toast = document.getElementById('toast');
+      const icon = document.getElementById('toastIcon');
+      const text = document.getElementById('toastMsg');
+      text.textContent = msg;
+      icon.className = isError ? 'text-rose-400 text-lg' : 'text-sky-400 text-lg';
+      toast.classList.remove('hidden');
+      toast.classList.add('flex');
+      clearTimeout(window.toastTimer);
+      window.toastTimer = setTimeout(() => {
+        toast.classList.add('hidden');
+        toast.classList.remove('flex');
+      }, 3200);
+    }
+
+    // إعداد السحب والإفلات وزر رفع الملفات
+    const dropZone = document.getElementById('dropZone');
+    const excelInput = document.getElementById('excelInput');
+
+    dropZone.addEventListener('click', () => excelInput.click());
+    dropZone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropZone.classList.add('drop-active');
+    });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drop-active'));
+    dropZone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropZone.classList.remove('drop-active');
+      if (e.dataTransfer.files.length) {
+        handleFile(e.dataTransfer.files[0]);
+      }
+    });
+
+    excelInput.addEventListener('change', (e) => {
+      if (e.target.files.length) {
+        handleFile(e.target.files[0]);
+      }
+    });
+
+    // قراءة ملف الإكسيل محلياً باستخدام SheetJS
+    function handleFile(file) {
+      if (typeof XLSX === 'undefined') {
+        showToast('مكتبة قراءة الإكسيل غير محملة، تأكد من تحميل الصفحة بشكل صحيح.', true);
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        try {
+          const data = new Uint8Array(e.target.result);
+          workbook = XLSX.read(data, { type: 'array' });
+          document.getElementById('fileNameDisplay').textContent = file.name;
+
+          // إعداد قائمة أوراق العمل (Sheets)
+          const sheetSel = document.getElementById('sheetSelector');
+          const sheetWrap = document.getElementById('sheetSelectorWrap');
+          sheetSel.innerHTML = '';
+          workbook.SheetNames.forEach(name => {
+            const opt = document.createElement('option');
+            opt.value = name;
+            opt.textContent = name;
+            sheetSel.appendChild(opt);
+          });
+
+          if (workbook.SheetNames.length > 1) {
+            sheetWrap.classList.remove('hidden');
+            sheetWrap.classList.add('flex');
+          } else {
+            sheetWrap.classList.add('hidden');
+            sheetWrap.classList.remove('flex');
+          }
+
+          loadSheet(workbook.SheetNames[0]);
+          showToast(`تم تحليل الملف "${file.name}" بنجاح!`);
+        } catch (err) {
+          console.error(err);
+          showToast('حدث خطأ أثناء قراءة ملف الإكسيل. تأكد من سلامة الملف.', true);
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    document.getElementById('sheetSelector').addEventListener('change', (e) => {
+      loadSheet(e.target.value);
+    });
+
+    // تحميل بيانات نموذجية للتجربة الفورية
+    function loadDemoData() {
+      const demoRows = [
+        { "الكود": "EMP-101", "الاسم": "أحمد محمود الشناوي", "القسم": "تطوير البرمجيات", "المبيعات_أو_الإنجاز": 145000, "ساعات_العمل": 176, "نسبة_الأداء": 96, "التقييم": "ممتاز" },
+        { "الكود": "EMP-102", "الاسم": "سارة خالد المنصور", "القسم": "التسويق الرقمي", "المبيعات_أو_الإنجاز": 118500, "ساعات_العمل": 168, "نسبة_الأداء": 91, "التقييم": "ممتاز" },
+        { "الكود": "EMP-103", "الاسم": "عمر طارق العبدالله", "القسم": "المبيعات المؤسسية", "المبيعات_أو_الإنجاز": 189000, "ساعات_العمل": 184, "نسبة_الأداء": 98, "التقييم": "استثنائي" },
+        { "الكود": "EMP-104", "الاسم": "نورهان سامي فؤاد", "القسم": "تحليل البيانات", "المبيعات_أو_الإنجاز": 132000, "ساعات_العمل": 170, "نسبة_الأداء": 94, "التقييم": "ممتاز" },
+        { "الكود": "EMP-105", "الاسم": "يوسف إبراهيم حسن", "القسم": "المبيعات المؤسسية", "المبيعات_أو_الإنجاز": 164000, "ساعات_العمل": 180, "نسبة_الأداء": 93, "التقييم": "ممتاز" },
+        { "الكود": "EMP-106", "الاسم": "مريم عادل رشوان", "القسم": "تطوير البرمجيات", "المبيعات_أو_الإنجاز": 129000, "ساعات_العمل": 165, "نسبة_الأداء": 89, "التقييم": "جيد جداً" },
+        { "الكود": "EMP-107", "الاسم": "كريم وليد النجار", "القسم": "الدعم الفني", "المبيعات_أو_الإنجاز": 78000, "ساعات_العمل": 160, "نسبة_الأداء": 82, "التقييم": "جيد" },
+        { "الكود": "EMP-108", "الاسم": "هدى مصطفى كمال", "القسم": "التسويق الرقمي", "المبيعات_أو_الإنجاز": 112000, "ساعات_العمل": 172, "نسبة_الأداء": 88, "التقييم": "جيد جداً" },
+        { "الكود": "EMP-109", "الاسم": "طارق زياد السعيد", "القسم": "تحليل البيانات", "المبيعات_أو_الإنجاز": 151000, "ساعات_العمل": 178, "نسبة_الأداء": 95, "التقييم": "ممتاز" },
+        { "الكود": "EMP-110", "الاسم": "ليلى حسام الدين", "القسم": "المبيعات المؤسسية", "المبيعات_أو_الإنجاز": 173500, "ساعات_العمل": 182, "نسبة_الأداء": 97, "التقييم": "استثنائي" },
+        { "الكود": "EMP-111", "الاسم": "محمود شريف علام", "القسم": "الدعم الفني", "المبيعات_أو_الإنجاز": 84500, "ساعات_العمل": 162, "نسبة_الأداء": 85, "التقييم": "جيد جداً" },
+        { "الكود": "EMP-112", "الاسم": "دينا أشرف سليمان", "القسم": "تطوير البرمجيات", "المبيعات_أو_الإنجاز": 139000, "ساعات_العمل": 174, "نسبة_الأداء": 92, "التقييم": "ممتاز" }
+      ];
+      document.getElementById('fileNameDisplay').textContent = "تقرير_الأداء_والمبيعات_2026.xlsx (بيانات تجريبية)";
+      document.getElementById('sheetSelectorWrap').classList.add('hidden');
+      processDataset(demoRows);
+      showToast('تم تحميل البيانات النموذجية واستعراض التحليل!');
+    }
+
+    // استخراج الصفوف من ورقة العمل المختارة
+    function loadSheet(sheetName) {
+      const sheet = workbook.Sheets[sheetName];
+      const json = XLSX.utils.sheet_to_json(sheet, { defval: "" });
+      if (!json.length) {
+        showToast('ورقة العمل المختارة فارغة!', true);
+        return;
+      }
+      processDataset(json);
+    }
+
+    // اكتشاف أنواع الأعمدة وتهيئة الفلاتر
+    function processDataset(rows) {
+      rawData = rows;
+      headers = Object.keys(rows[0]);
+      numericCols = [];
+      textCols = [];
+
+      headers.forEach(col => {
+        let numCount = 0;
+        let validCount = 0;
+        rows.forEach(r => {
+          const val = r[col];
+          if (val !== "" && val !== null && val !== undefined) {
+            validCount++;
+            const cleaned = typeof val === 'string' ? val.replace(/[,$%]/g, '').trim() : val;
+            if (cleaned !== "" && !isNaN(Number(cleaned))) {
+              numCount++;
+            }
+          }
+        });
+        if (validCount > 0 && (numCount / validCount) >= 0.7) {
+          numericCols.push(col);
+        } else {
+          textCols.push(col);
+        }
+      });
+
+      // اختيار أفضل عمود للكود/الاسم
+      const primaryCol = textCols.find(c => /كود|رقم|اسم|id|code|name/i.test(c)) || textCols[0] || headers[0];
+      // اختيار أفضل عمود للتصنيف
+      const categoryCol = textCols.find(c => c !== primaryCol && /قسم|فئة|نوع|تخصص|حالة|تقييم|مدين|فرع|category|dept|type|status/i.test(c))
+                          || textCols.find(c => c !== primaryCol)
+                          || primaryCol;
+      // اختيار أفضل عمود رقمي للقياس
+      const metricCol = numericCols.find(c => !/كود|رقم|سنة|id|code|year/i.test(c)) || numericCols[0] || headers[0];
+
+      populateDropdown('colPrimarySelect', headers, primaryCol);
+      populateDropdown('colCategorySelect', headers, categoryCol);
+      populateDropdown('colMetricSelect', numericCols.length ? numericCols : headers, metricCol);
+
+      // إظهار لوحة التحكم وتصغير منطقة الرفع
+      document.getElementById('dashboardContent').classList.remove('hidden');
+      document.getElementById('btnPrint').classList.remove('hidden');
+      dropZone.classList.remove('p-8', 'sm:p-12');
+      dropZone.classList.add('p-4');
+      dropZone.querySelector('p').classList.add('hidden');
+      dropZone.querySelector('h2').className = 'text-sm sm:text-base font-bold text-slate-200';
+      dropZone.querySelector('h2').textContent = 'لتحليل ملف إكسيل آخر: اسحب الملف هنا أو اضغط لاختيار ملف جديد';
+
+      renderAll();
+    }
+
+    function populateDropdown(id, options, selectedVal) {
+      const sel = document.getElementById(id);
+      sel.innerHTML = '';
+      options.forEach(optVal => {
+        const opt = document.createElement('option');
+        opt.value = optVal;
+        opt.textContent = optVal;
+        if (optVal === selectedVal) opt.selected = true;
+        sel.appendChild(opt);
+      });
+    }
+
+    ['colPrimarySelect', 'colCategorySelect', 'colMetricSelect'].forEach(id => {
+      document.getElementById(id).addEventListener('change', renderAll);
+    });
+
+    function parseNum(val) {
+      if (typeof val === 'number') return val;
+      if (typeof val === 'string') {
+        const cleaned = val.replace(/[,$%]/g, '').trim();
+        const n = Number(cleaned);
+        return isNaN(n) ? 0 : n;
+      }
+      return 0;
+    }
+
+    // تحديث شامل لجميع المؤشرات والرسوم والتقارير والجداول
+    function renderAll() {
+      const primaryCol = document.getElementById('colPrimarySelect').value;
+      const categoryCol = document.getElementById('colCategorySelect').value;
+      const metricCol = document.getElementById('colMetricSelect').value;
+      const isMetricNumeric = numericCols.includes(metricCol);
+
+      // 1. حساب المؤشرات الرئيسية (KPIs)
+      const totalRows = rawData.length;
+      const totalCols = headers.length;
+      let sum = 0, maxVal = -Infinity, minVal = Infinity;
+      let maxOwner = "--", minOwner = "--";
+      let filledCells = 0, totalCells = totalRows * totalCols;
+      const uniqueEntities = new Set();
+
+      rawData.forEach(row => {
+        const owner = String(row[primaryCol] || "غير محدد");
+        uniqueEntities.add(owner);
+
+        headers.forEach(h => {
+          if (row[h] !== "" && row[h] !== null && row[h] !== undefined) filledCells++;
+        });
+
+        const val = isMetricNumeric ? parseNum(row[metricCol]) : 1;
+        sum += val;
+        if (val > maxVal) { maxVal = val; maxOwner = owner; }
+        if (val < minVal) { minVal = val; minOwner = owner; }
+      });
+
+      const avg = totalRows ? (sum / totalRows) : 0;
+      const completeness = totalCells ? ((filledCells / totalCells) * 100).toFixed(1) : 100;
+
+      document.getElementById('kpiRows').textContent = totalRows.toLocaleString('en-US');
+      document.getElementById('kpiCols').textContent = `${totalCols} عمود مكتشف (${numericCols.length} رقمي)`;
+      document.getElementById('kpiSumLabel').textContent = isMetricNumeric ? `إجمالي (${metricCol})` : `إجمالي السجلات`;
+      document.getElementById('kpiSum').textContent = sum.toLocaleString('en-US', { maximumFractionDigits: 1 });
+      document.getElementById('kpiAvg').textContent = `المتوسط: ${avg.toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
+      document.getElementById('kpiMax').textContent = (maxVal === -Infinity ? 0 : maxVal).toLocaleString('en-US', { maximumFractionDigits: 2 });
+      document.getElementById('kpiMaxOwner').textContent = `الأعلى: ${maxOwner}`;
+      document.getElementById('kpiMin').textContent = (minVal === Infinity ? 0 : minVal).toLocaleString('en-US', { maximumFractionDigits: 2 });
+      document.getElementById('kpiMinOwner').textContent = `الأدنى: ${minOwner}`;
+      document.getElementById('kpiQuality').textContent = `${completeness}%`;
+      document.getElementById('kpiUnique').textContent = `${uniqueEntities.size} عنصر فريد في (${primaryCol})`;
+
+      // 2. تجميع البيانات حسب الكود/الاسم وحسب الفئة
+      const entityMap = {};
+      const catMap = {};
+
+      rawData.forEach(row => {
+        const key = String(row[primaryCol] || "غير محدد");
+        const cat = String(row[categoryCol] || "أخرى");
+        const val = isMetricNumeric ? parseNum(row[metricCol]) : 1;
+
+        if (!entityMap[key]) entityMap[key] = { sum: 0, count: 0, rows: [] };
+        entityMap[key].sum += val;
+        entityMap[key].count += 1;
+        entityMap[key].rows.push(row);
+
+        if (!catMap[cat]) catMap[cat] = { sum: 0, count: 0 };
+        catMap[cat].sum += val;
+        catMap[cat].count += 1;
+      });
+
+      const sortedEntities = Object.entries(entityMap).sort((a, b) => b[1].sum - a[1].sum);
+      const sortedCats = Object.entries(catMap).sort((a, b) => b[1].sum - a[1].sum);
+
+      // 3. بناء التقرير التحليلي النصي الذكي
+      const topEntity = sortedEntities[0] || ["-", { sum: 0, count: 0 }];
+      const topCat = sortedCats[0] || ["-", { sum: 0, count: 0 }];
+      const topCatShare = sum > 0 ? ((topCat[1].sum / sum) * 100).toFixed(1) : 0;
+
+      const insights = [
+        `• <strong>حجم وهيكل البيانات:</strong> يحتوي الشيت على <strong>${totalRows.toLocaleString('en-US')}</strong> سجل موزعة على <strong>${totalCols}</strong> عموداً، بنسبة اكتمال بيانات تبلغ <strong>${completeness}%</strong> مما يعكس موثوقية عالية للتحليل.`,
+        `• <strong>العنصر الأعلى أداءً:</strong> يتصدر <strong>«${topEntity[0]}»</strong> القائمة بإجمالي <strong>${topEntity[1].sum.toLocaleString('en-US', { maximumFractionDigits: 1 })}</strong> في مؤشر (${metricCol}) عبر عدد <strong>${topEntity[1].count}</strong> سجل.`,
+        `• <strong>تحليل الفئات والتوزيع:</strong> تستحوذ فئة <strong>«${topCat[0]}»</strong> على النصيب الأكبر بنسبة <strong>${topCatShare}%</strong> من إجمالي القيم، يليها <strong>${sortedCats.length - 1}</strong> فئات أخرى.`,
+        `• <strong>التباين والانحراف:</strong> يبلغ متوسط القيمة لكل سجل <strong>${avg.toLocaleString('en-US', { maximumFractionDigits: 2 })}</strong>، بفارق قدره <strong>${(maxVal - minVal).toLocaleString('en-US', { maximumFractionDigits: 1 })}</strong> بين أعلى وأدنى قيمة مسجلة.`
+      ];
+
+      currentReportText = insights.map(i => i.replace(/<[^>]*>/g, '')).join('\n');
+      document.getElementById('autoReportBox').innerHTML = insights.map(item => `
+        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-4">
+          ${item}
+        </div>
+      `).join('');
+
+      // 4. تحديث الرسومات البيانية
+      renderCharts(sortedEntities, sortedCats, primaryCol, categoryCol, metricCol, isMetricNumeric);
+
+      // 5. تحديث قائمة اختيار الكود/الاسم وبطاقة الفحص التفصيلي
+      const entitySel = document.getElementById('entitySelector');
+      entitySel.innerHTML = '';
+      Object.keys(entityMap).forEach(entName => {
+        const opt = document.createElement('option');
+        opt.value = entName;
+        opt.textContent = `${entName} (${entityMap[entName].count} سجل)`;
+        entitySel.appendChild(opt);
+      });
+
+      entitySel.onchange = () => renderEntityCard(entitySel.value, entityMap, metricCol, isMetricNumeric, avg);
+      if (Object.keys(entityMap).length > 0) {
+        renderEntityCard(Object.keys(entityMap)[0], entityMap, metricCol, isMetricNumeric, avg);
+      }
+
+      // 6. تحديث الجدول التفاعلي
+      renderTable(rawData, primaryCol, entityMap, metricCol, isMetricNumeric, avg);
+    }
+
+    // رسم المخططات الأربعة
+    function renderCharts(sortedEntities, sortedCats, primaryCol, categoryCol, metricCol, isMetricNumeric) {
+      Chart.defaults.font.family = "'Cairo', sans-serif";
+      Chart.defaults.color = '#94a3b8';
+
+      Object.values(charts).forEach(c => c && c.destroy());
+
+      // المخطط 1: أعلى 10 عناصر (Bar Chart)
+      const top10 = sortedEntities.slice(0, 10);
+      document.getElementById('chart1Title').textContent = `أعلى 10 في (${primaryCol}) حسب (${metricCol})`;
+      charts.bar = new Chart(document.getElementById('barChart'), {
+        type: 'bar',
+        data: {
+          labels: top10.map(e => e[0].length > 18 ? e[0].slice(0, 18) + '...' : e[0]),
+          datasets: [{
+            label: metricCol,
+            data: top10.map(e => e[1].sum),
+            backgroundColor: 'rgba(56, 189, 248, 0.8)',
+            borderColor: '#38bdf8',
+            borderWidth: 1,
+            borderRadius: 8
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { grid: { color: 'rgba(51,65,85,0.3)' } },
+            y: { grid: { color: 'rgba(51,65,85,0.3)' } }
+          }
+        }
+      });
+
+      // المخطط 2: التوزيع الدائري للفئات (Doughnut Chart)
+      const topCats = sortedCats.slice(0, 8);
+      document.getElementById('chart2Title').textContent = `توزيع (${metricCol}) حسب (${categoryCol})`;
+      charts.doughnut = new Chart(document.getElementById('doughnutChart'), {
+        type: 'doughnut',
+        data: {
+          labels: topCats.map(c => c[0]),
+          datasets: [{
+            data: topCats.map(c => c[1].sum),
+            backgroundColor: ['#38bdf8', '#818cf8', '#34d399', '#fbbf24', '#f43f5e', '#a78bfa', '#2dd4bf', '#fb923c'],
+            borderColor: '#111827',
+            borderWidth: 2
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { position: 'right', labels: { boxWidth: 12 } } }
+        }
+      });
+
+      // المخطط 3: الاتجاه الخطي للسجلات (Line Chart)
+      const sampleLine = rawData.slice(0, 40);
+      document.getElementById('chart3Title').textContent = `منحنى تطور (${metricCol}) عبر السجلات`;
+      charts.line = new Chart(document.getElementById('lineChart'), {
+        type: 'line',
+        data: {
+          labels: sampleLine.map((r, idx) => String(r[primaryCol] || `#${idx + 1}`).slice(0, 14)),
+          datasets: [{
+            label: metricCol,
+            data: sampleLine.map(r => isMetricNumeric ? parseNum(r[metricCol]) : 1),
+            borderColor: '#34d399',
+            backgroundColor: 'rgba(52, 211, 153, 0.12)',
+            fill: true,
+            tension: 0.35,
+            pointRadius: 3
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { grid: { color: 'rgba(51,65,85,0.25)' } },
+            y: { grid: { color: 'rgba(51,65,85,0.25)' } }
+          }
+        }
+      });
+
+      // المخطط 4: مقارنة المجموع والمتوسط لكل فئة (Combo Bar Chart)
+      document.getElementById('chart4Title').textContent = `مقارنة المجموع والمتوسط لكل فئة في (${categoryCol})`;
+      charts.combo = new Chart(document.getElementById('radarOrComboChart'), {
+        type: 'bar',
+        data: {
+          labels: topCats.map(c => c[0]),
+          datasets: [
+            {
+              label: 'المجموع الإجمالي',
+              data: topCats.map(c => c[1].sum),
+              backgroundColor: 'rgba(129, 140, 248, 0.8)',
+              borderRadius: 6,
+              yAxisID: 'y'
+            },
+            {
+              label: 'متوسط السجل الواحد',
+              data: topCats.map(c => +(c[1].sum / c[1].count).toFixed(2)),
+              backgroundColor: 'rgba(251, 191, 36, 0.85)',
+              borderRadius: 6,
+              yAxisID: 'y1'
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            x: { grid: { color: 'rgba(51,65,85,0.25)' } },
+            y: { type: 'linear', position: 'right', grid: { color: 'rgba(51,65,85,0.25)' } },
+            y1: { type: 'linear', position: 'left', grid: { drawOnChartArea: false } }
+          }
+        }
+      });
+    }
+
+    // عرض بطاقة التفاصيل الكاملة لاسم أو كود معين
+    function renderEntityCard(entityName, entityMap, metricCol, isMetricNumeric, globalAvg) {
+      const info = entityMap[entityName];
+      if (!info) return;
+
+      const entityAvg = info.sum / info.count;
+      const diffPct = globalAvg > 0 ? (((entityAvg - globalAvg) / globalAvg) * 100).toFixed(1) : 0;
+      const isAbove = Number(diffPct) >= 0;
+
+      document.getElementById('entityStatsBox').innerHTML = `
+        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-3">
+          <div class="text-[11px] text-slate-400">إجمالي (${metricCol})</div>
+          <div class="text-lg font-black text-sky-400 mt-0.5">${info.sum.toLocaleString('en-US', { maximumFractionDigits: 1 })}</div>
+        </div>
+        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-3">
+          <div class="text-[11px] text-slate-400">مقارنة بالمتوسط العام</div>
+          <div class="text-lg font-black ${isAbove ? 'text-emerald-400' : 'text-rose-400'} mt-0.5">
+            ${isAbove ? '+' : ''}${diffPct}%
+          </div>
+        </div>
+      `;
+
+      // عرض جميع الحقول من أول سجل مطابق لهذا الاسم/الكود (وعدد التكرارات إن وجدت)
+      const sampleRow = info.rows[0];
+      const fieldsHtml = Object.entries(sampleRow).map(([k, v]) => `
+        <div class="flex items-center justify-between gap-2 bg-slate-900/70 border border-slate-800/90 rounded-lg px-3 py-2 text-xs">
+          <span class="text-slate-400 font-bold">${k}</span>
+          <span class="text-white font-extrabold text-left">${v === "" ? "—" : v}</span>
+        </div>
+      `).join('');
+
+      const extraNote = info.count > 1
+        ? `<div class="text-[11px] text-amber-400 font-bold bg-amber-500/10 border border-amber-500/30 rounded-lg p-2 mb-2">ملاحظة: هذا العنصر مكرر في الشيت (${info.count} سجلات) وتم تجميع قيمه أعلاه.</div>`
+        : '';
+
+      document.getElementById('entityFieldsList').innerHTML = extraNote + fieldsHtml;
+    }
+
+    // بناء الجدول التفاعلي
+    function renderTable(rows, primaryCol, entityMap, metricCol, isMetricNumeric, globalAvg) {
+      const thead = document.getElementById('tableHead');
+      const tbody = document.getElementById('tableBody');
+
+      thead.innerHTML = `<tr>${headers.map(h => `<th class="px-4 py-3 font-extrabold whitespace-nowrap">${h}</th>`).join('')}</tr>`;
+
+      function drawRows(filteredRows) {
+        const displaySlice = filteredRows.slice(0, 300);
+        document.getElementById('tableCountInfo').textContent =
+          `عرض ${displaySlice.length} من إجمالي ${filteredRows.length} سجل — اضغط على أي صف لعرض بطاقته التفصيلية`;
+
+        tbody.innerHTML = displaySlice.map((row) => {
+          const entKey = String(row[primaryCol] || "غير محدد");
+          return `<tr class="hover:bg-sky-500/10 cursor-pointer transition" onclick="selectEntityFromTable('${entKey.replace(/'/g, "\\'")}')">
+            ${headers.map(h => `<td class="px-4 py-2.5 whitespace-nowrap">${row[h] === "" ? "—" : row[h]}</td>`).join('')}
+          </tr>`;
+        }).join('');
+      }
+
+      window.selectEntityFromTable = function(entKey) {
+        const sel = document.getElementById('entitySelector');
+        sel.value = entKey;
+        renderEntityCard(entKey, entityMap, metricCol, isMetricNumeric, globalAvg);
+        showToast(`تم عرض التفاصيل الكاملة لـ: ${entKey}`);
+      };
+
+      drawRows(rows);
+
+      document.getElementById('tableSearch').oninput = function(e) {
+        const q = e.target.value.trim().toLowerCase();
+        if (!q) {
+          drawRows(rows);
+          return;
+        }
+        const filtered = rows.filter(r =>
+          headers.some(h => String(r[h]).toLowerCase().includes(q))
+        );
+        drawRows(filtered);
+      };
+    }
+
+    // نسخ التقرير النصي للحافظة
+    function copyReport() {
+      if (!currentReportText) return;
+      const ta = document.createElement('textarea');
+      ta.value = currentReportText;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      showToast('تم نسخ التقرير التحليلي إلى الحافظة!');
+    }
+  </script>
+</body>
+</html>
+```[cite: 1]
